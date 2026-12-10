@@ -480,9 +480,9 @@ it:
       requested_amount_help: Eventuale importo parziale o totale richiesto
       purpose_placeholder: Descrivi la spesa...
       date_label: Data giustificativo
-      type_label: Tipo
-      normal: Normale
-      car: Auto
+      type_label: Tipo di spesa
+      normal: Spesa con ricevuta / fattura
+      car: Rimborso chilometrico (auto)
       fund_label: Fondo
       select_fund: Seleziona fondo
       project_label: Progetto

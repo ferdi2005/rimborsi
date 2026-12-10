@@ -1,4 +1,5 @@
 require "test_helper"
+require "minitest/mock"
 
 class ExpenseTest < ActiveSupport::TestCase
   def setup
@@ -186,6 +187,78 @@ class ExpenseTest < ActiveSupport::TestCase
     )
 
     expense.save!
+
+    assert expense.electronic_invoice?, "Should recognize XML electronic invoice"
+    assert expense.has_invoice_pdf?, "Should generate invoice PDF"
+    assert expense.pdf_attachment.attached?
+    assert_equal "fattura_elettronica_fattura.pdf", expense.pdf_attachment.filename.to_s
+    assert expense.pdf_attachment.byte_size > 0
+
+    file.close
+    file.unlink
+  end
+
+  test "should process real signed invoice file IT03237470236_g1vSP.xml" do
+    expense = Expense.new(
+      purpose: "Real electronic invoice",
+      amount: 40.0,
+      date: Date.current,
+      fund: @fund,
+      reimboursement: @reimboursement
+    )
+
+    file = File.open(Rails.root.join("IT03237470236_g1vSP.xml"))
+    expense.attachment.attach(
+      io: file,
+      filename: "IT03237470236_g1vSP.xml",
+      content_type: "application/xml"
+    )
+
+    expense.save!
+    file.close
+
+    assert expense.electronic_invoice?, "Should recognize real invoice as electronic invoice"
+    assert expense.has_invoice_pdf?, "Should generate PDF for real invoice"
+    assert expense.pdf_attachment.attached?
+    assert_equal "IT03237470236_g1vSP_fattura.pdf", expense.pdf_attachment.filename.to_s
+    assert expense.pdf_attachment.byte_size > 0
+  end
+
+  test "should still recognize invoice when PDF generation fails" do
+    expense = Expense.new(
+      purpose: "Test expense with failed PDF generation",
+      amount: 100.0,
+      date: Date.current,
+      fund: @fund,
+      reimboursement: @reimboursement
+    )
+
+    xml_content = create_sample_electronic_invoice_xml
+    file = Tempfile.new([ "test_invoice", ".xml" ])
+    file.write(xml_content)
+    file.rewind
+
+    expense.attachment.attach(
+      io: file,
+      filename: "fattura_senza_pdf.xml",
+      content_type: "application/xml"
+    )
+
+    # Simula un fallimento nella conversione del PDF
+    ElectronicInvoiceHelper.stub :convert_to_pdf, ->(*) { raise StandardError, "Errore simulato conversione PDF" } do
+      assert_nothing_raised do
+        expense.save!
+      end
+
+      assert expense.electronic_invoice?, "La fattura deve essere comunque riconosciuta come fattura elettronica"
+      assert_not expense.has_invoice_pdf?, "Il PDF non deve essere presente se la conversione è fallita"
+
+      # Verifica helper di presentazione
+      helper = Object.new.extend(ExpensesHelper)
+      assert_equal "Fattura elettronica", helper.file_type_text(expense)
+      assert_equal "fas fa-file-invoice", helper.file_icon(expense)
+      assert_equal "bg-warning", helper.file_badge_class(expense)
+    end
 
     file.close
     file.unlink

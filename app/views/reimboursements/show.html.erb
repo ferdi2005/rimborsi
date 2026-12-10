@@ -50,7 +50,10 @@
                   </div>
                 </div>
                 <% if @reimboursement.user == current_user || current_user.admin? %>
-                  <div>
+                  <div class="d-flex gap-2">
+                    <% if @reimboursement.can_be_edited_by?(current_user) %>
+                      <%= link_to t('common.actions.edit'), edit_reimboursement_path(@reimboursement), class: "btn btn-primary" %>
+                    <% end %>
                     <%= button_to t('reimboursements.show.submit_reimbursement'), submit_reimboursement_path(@reimboursement), 
                                   method: :patch, 
                                   data: { confirm: t('reimboursements.show.submit_confirm') },
@@ -381,19 +384,21 @@
                               <!-- Dettagli spesa normale -->
                               <div class="small">
                                 <!-- Allegato spesa normale -->
-                                <% if expense.electronic_invoice? && expense.has_invoice_pdf? %>
-                                  <!-- Fattura elettronica con PDF generato -->
+                                <% if expense.electronic_invoice? %>
+                                  <!-- Fattura elettronica -->
                                   <div class="mt-2">
                                     <div class="d-flex align-items-center mb-2">
-                                      <span class="badge bg-success me-2">
+                                      <span class="badge <%= expense.has_invoice_pdf? ? 'bg-success' : 'bg-warning' %> me-2">
                                         <i class="fas fa-file-invoice me-1"></i><%= t('.expenses.e_invoice') %>
                                       </span>
                                     </div>
                                     <div class="btn-group" role="group">
-                                      <%= link_to download_invoice_pdf_expense_path(expense), 
-                                                  class: "btn btn-sm btn-primary", 
-                                                  title: t('.expenses.download_invoice_title') do %>
-                                        <i class="fas fa-download me-1"></i><%= t('.expenses.pdf') %>
+                                      <% if expense.has_invoice_pdf? %>
+                                        <%= link_to download_invoice_pdf_expense_path(expense), 
+                                                    class: "btn btn-sm btn-primary", 
+                                                    title: t('.expenses.download_invoice_title') do %>
+                                          <i class="fas fa-download me-1"></i><%= t('.expenses.pdf') %>
+                                        <% end %>
                                       <% end %>
                                       <%= link_to expense.attachment, target: "_blank", 
                                                   class: "btn btn-sm btn-outline-secondary",

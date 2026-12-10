@@ -599,9 +599,9 @@ en:
       requested_amount_help: Any partial or full amount requested
       purpose_placeholder: Describe the expense...
       date_label: Supporting document date
-      type_label: Type
-      normal: Normal
-      car: Car
+      type_label: Expense type
+      normal: Expense with receipt / invoice
+      car: Mileage reimbursement (car)
       fund_label: Fund
       select_fund: Select fund
       project_label: Project

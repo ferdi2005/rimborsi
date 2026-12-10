@@ -13,7 +13,7 @@ module ElectronicInvoiceProcessor
   def electronic_invoice?
     return false unless attachment.attached?
 
-    ElectronicInvoiceHelper.electronic_invoice?(attachment.content_type)
+    ElectronicInvoiceHelper.electronic_invoice?(attachment.content_type, attachment.filename.to_s)
   end
 
   # Metodo per ottenere il PDF generato (se disponibile)
@@ -34,17 +34,23 @@ module ElectronicInvoiceProcessor
     # Genera il PDF se:
     # 1. Non esiste ancora un PDF
     # 2. L'attachment principale è stato modificato (non il PDF)
-    !has_invoice_pdf? || main_attachment_changed?
+    # 3. Il PDF presente è obsoleto rispetto al nome dell'attachment
+    !has_invoice_pdf? || main_attachment_changed? || pdf_outdated?
+  end
+
+  def pdf_outdated?
+    return true unless has_invoice_pdf?
+    expected_filename = ElectronicInvoiceHelper.generate_pdf_filename(attachment.filename.to_s)
+    pdf_attachment.filename.to_s != expected_filename
   end
 
   # Verifica se l'attachment principale (fattura) è stato modificato
   def main_attachment_changed?
     return false unless attachment.attached?
 
-    # Controlla solo se è cambiato l'attachment della fattura elettronica
-    # Non considera i cambiamenti del PDF allegato
     saved_change_to_attribute?(:attachment) ||
-    (previous_changes.key?("attachment") && electronic_invoice?)
+    (previous_changes.key?("attachment") && electronic_invoice?) ||
+    pdf_outdated?
   end
 
   # Rigenera il PDF della fattura elettronica (utile per aggiornamenti manuali)

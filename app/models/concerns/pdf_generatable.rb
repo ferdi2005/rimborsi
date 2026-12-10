@@ -221,8 +221,8 @@ module PdfGeneratable
         end
       end
 
-      # Handle receipt attachments
-      if expense.attachment.attached?
+      # Handle receipt attachments (skip electronic invoices which are XML/P7M)
+      if expense.attachment.attached? && !expense.electronic_invoice?
         append_attachment_to_doc(expense.attachment, target_doc, expense_id: expense.id, label: "ricevuta")
       end
 

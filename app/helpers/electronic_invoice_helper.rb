@@ -184,13 +184,15 @@ module ElectronicInvoiceHelper
       end_match = data.match(end_regex)
       if start_match && end_match
         start_pos = start_match.begin(0)
+        xml_decl = data.rindex("<?xml", start_pos)
+        start_pos = xml_decl if xml_decl
         end_pos = end_match.end(0)
         result = data[start_pos...end_pos]
         # Rimuovi eventuali caratteri non stampabili ai bordi e caratteri di controllo
         result = result.gsub(/\A[^<]*/, "").gsub(/[^>]*\z/, "")
         result = result.gsub(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/, "")
         Rails.logger.info "Raw regex extraction: trovata FatturaElettronica, pulita da caratteri binari"
-        return result if result.length > 100
+        return result if result.length > 20
       end
       # Fallback con tag statici
       start_tags = [ "<?xml", "<ns3:FatturaElettronica", "<p:FatturaElettronica" ]
@@ -204,7 +206,7 @@ module ElectronicInvoiceHelper
         result = result.gsub(/\A[^<]*/, "").gsub(/[^>]*\z/, "")
         result = result.gsub(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/, "")
         Rails.logger.info "Raw fallback extraction: XML pulito da caratteri binari"
-        return result if result.length > 100
+        return result if result.length > 20
       end
     rescue => e
       Rails.logger.debug "Errore estrazione raw: #{e.message}"
@@ -212,23 +214,40 @@ module ElectronicInvoiceHelper
     nil
   end
 
-  # Verifica se un file è una fattura elettronica basandosi su content type
-  def self.electronic_invoice?(content_type)
-    [ "application/xml", "text/xml", "application/pkcs7-mime", "application/x-pkcs7-mime" ].include?(content_type)
+  # Verifica se un file è una fattura elettronica basandosi su content type o nome file
+  def self.electronic_invoice?(content_type, filename = nil)
+    is_xml_type = [ "application/xml", "text/xml", "application/pkcs7-mime", "application/x-pkcs7-mime" ].include?(content_type)
+    return true if is_xml_type
+
+    if filename.present?
+      fn = filename.to_s.downcase
+      return true if fn.end_with?(".xml", ".xml.p7m", ".p7m")
+    end
+
+    false
   end
 
   # Genera il nome del file PDF basandosi sul nome originale
   def self.generate_pdf_filename(original_filename)
-    original_filename.to_s.gsub(/\.(xml|xml\.p7m)$/i, "_fattura.pdf")
+    filename = original_filename.to_s
+    if filename.match?(/\.(xml|xml\.p7m)$/i)
+      filename.gsub(/\.(xml|xml\.p7m)$/i, "_fattura.pdf")
+    else
+      "#{filename}_fattura.pdf"
+    end
   end
 
   private
 
   # Parsing della fattura elettronica XML
   def self.parse_xml(xml_content)
+    return {} if xml_content.blank?
+
     require "nokogiri"
 
     doc = Nokogiri::XML(xml_content)
+    return {} if doc.root.nil?
+
     doc.remove_namespaces! # Rimuove i namespace per semplificare il parsing
 
     invoice_data = {}
@@ -238,6 +257,7 @@ module ElectronicInvoiceHelper
     if supplier_node
       invoice_data[:supplier] = {
         vat_number: extract_vat_number(doc, "CedentePrestatore"),
+        fiscal_code: extract_fiscal_code(doc, "CedentePrestatore"),
         name: extract_name(supplier_node),
         address: extract_address(doc.at("CedentePrestatore//Sede"))
       }
@@ -248,6 +268,7 @@ module ElectronicInvoiceHelper
     if customer_node
       invoice_data[:customer] = {
         vat_number: extract_vat_number(doc, "CessionarioCommittente"),
+        fiscal_code: extract_fiscal_code(doc, "CessionarioCommittente"),
         name: extract_name(customer_node),
         address: extract_address(doc.at("CessionarioCommittente//Sede"))
       }
@@ -265,10 +286,12 @@ module ElectronicInvoiceHelper
     end
 
     # Estrazione righe della fattura
-    invoice_data[:lines] = extract_invoice_lines(doc)
+    lines = extract_invoice_lines(doc)
+    invoice_data[:lines] = lines if lines.any?
 
     # Estrazione riepilogo IVA
-    invoice_data[:vat_summary] = extract_vat_summary(doc)
+    vat_summary = extract_vat_summary(doc)
+    invoice_data[:vat_summary] = vat_summary if vat_summary.any?
 
     invoice_data
   rescue => e
@@ -276,44 +299,49 @@ module ElectronicInvoiceHelper
     {}
   end
 
-  # Genera il PDF della fattura
+  # Genera il PDF della fattura con HexaPDF
   def self.generate_pdf(invoice_data)
-    Prawn::Document.new(page_size: "A4", margin: 40) do |pdf|
-    pdf.font_families.update("OpenSans" => {
-        normal: Rails.root.join("app/assets/fonts/OpenSans-Regular.ttf"),
-        italic: Rails.root.join("app/assets/fonts/OpenSans-Italic.ttf"),
-        bold: Rails.root.join("app/assets/fonts/OpenSans-Bold.ttf"),
-        bold_italic: Rails.root.join("app/assets/fonts/OpenSans-BoldItalic.ttf")
-      })
-     pdf.font "OpenSans"
-      # Header
-      generate_header(pdf)
+    require "hexapdf"
 
-      # Informazioni generali
-      generate_general_info(pdf, invoice_data[:general]) if invoice_data[:general]
+    composer = HexaPDF::Composer.new(page_size: :A4, margin: 40)
+    composer.style(:base, font: "Helvetica", font_size: 10)
 
-      # Dati fornitore
-      generate_supplier_info(pdf, invoice_data[:supplier]) if invoice_data[:supplier]
+    # Header
+    generate_header(composer)
 
-      # Dati cliente
-      generate_customer_info(pdf, invoice_data[:customer]) if invoice_data[:customer]
+    # Informazioni generali
+    generate_general_info(composer, invoice_data[:general]) if invoice_data[:general]
 
-      # Righe della fattura
-      generate_invoice_lines(pdf, invoice_data[:lines]) if invoice_data[:lines]&.any?
+    # Dati fornitore
+    generate_supplier_info(composer, invoice_data[:supplier]) if invoice_data[:supplier]
 
-      # Riepilogo IVA
-      generate_vat_summary(pdf, invoice_data[:vat_summary]) if invoice_data[:vat_summary]&.any?
+    # Dati cliente
+    generate_customer_info(composer, invoice_data[:customer]) if invoice_data[:customer]
 
-      # Totale
-      generate_total(pdf, invoice_data[:general]) if invoice_data[:general]&.dig(:total_amount)
-    end.render
+    # Righe della fattura
+    generate_invoice_lines(composer, invoice_data[:lines]) if invoice_data[:lines]&.any?
+
+    # Riepilogo IVA
+    generate_vat_summary(composer, invoice_data[:vat_summary]) if invoice_data[:vat_summary]&.any?
+
+    # Totale
+    generate_total(composer, invoice_data[:general]) if invoice_data[:general]&.dig(:total_amount)
+
+    io = StringIO.new
+    composer.write(io, optimize: true)
+    io.string
   end
 
   # Estrae il numero di partita IVA
   def self.extract_vat_number(doc, section)
-    country = doc.at("#{section}//IdPaese")&.text.to_s
-    code = doc.at("#{section}//IdCodice")&.text.to_s
+    country = doc.at("#{section}//IdPaese")&.text.to_s.strip
+    code = doc.at("#{section}//IdCodice")&.text.to_s.strip
     "#{country}#{code}"
+  end
+
+  # Estrae il codice fiscale
+  def self.extract_fiscal_code(doc, section)
+    doc.at("#{section}//CodiceFiscale")&.text.to_s.strip
   end
 
   # Estrae il nome (denominazione o nome/cognome)
@@ -368,110 +396,116 @@ module ElectronicInvoiceHelper
   end
 
   # Genera l'header del PDF
-  def self.generate_header(pdf)
-    pdf.text "FATTURA ELETTRONICA", size: 20, style: :bold, align: :center
-    pdf.move_down 30
+  def self.generate_header(composer)
+    composer.text("FATTURA ELETTRONICA",
+                  font: "Helvetica bold",
+                  font_size: 18,
+                  text_align: :center,
+                  margin: [ 0, 0, 20, 0 ])
   end
 
   # Genera le informazioni generali
-  def self.generate_general_info(pdf, general_data)
-    pdf.text "Numero: #{general_data[:number]}", size: 12, style: :bold
-    pdf.text "Data: #{general_data[:date]}", size: 12
-    pdf.text "Valuta: #{general_data[:currency]}", size: 12
-    pdf.move_down 20
+  def self.generate_general_info(composer, general_data)
+    composer.formatted_text([
+      { text: "Numero: ", font: "Helvetica bold", font_size: 11 },
+      { text: "#{general_data[:number]}\n", font_size: 11 },
+      { text: "Data: ", font: "Helvetica bold", font_size: 11 },
+      { text: "#{general_data[:date]}\n", font_size: 11 },
+      { text: "Valuta: ", font: "Helvetica bold", font_size: 11 },
+      { text: "#{general_data[:currency]}", font_size: 11 }
+    ], margin: [ 0, 0, 15, 0 ])
   end
 
   # Genera le informazioni del fornitore
-  def self.generate_supplier_info(pdf, supplier_data)
-    pdf.text "FORNITORE", size: 14, style: :bold
-    pdf.text "#{supplier_data[:name]}", size: 11
-    pdf.text "P.IVA: #{supplier_data[:vat_number]}", size: 10
-    pdf.text "#{supplier_data[:address]}", size: 10
-    pdf.move_down 15
+  def self.generate_supplier_info(composer, supplier_data)
+    items = [
+      { text: "FORNITORE\n", font: "Helvetica bold", font_size: 12 },
+      { text: "#{supplier_data[:name]}\n", font_size: 10 }
+    ]
+    items << { text: "P.IVA: #{supplier_data[:vat_number]}\n", font_size: 9 } if supplier_data[:vat_number].present?
+    items << { text: "C.F.: #{supplier_data[:fiscal_code]}\n", font_size: 9 } if supplier_data[:fiscal_code].present? && supplier_data[:fiscal_code] != supplier_data[:vat_number]
+    items << { text: "#{supplier_data[:address]}\n", font_size: 9 } if supplier_data[:address].present?
+    composer.formatted_text(items, margin: [ 0, 0, 12, 0 ])
   end
 
   # Genera le informazioni del cliente
-  def self.generate_customer_info(pdf, customer_data)
-    pdf.text "CLIENTE", size: 14, style: :bold
-    pdf.text "#{customer_data[:name]}", size: 11
-    pdf.text "P.IVA: #{customer_data[:vat_number]}", size: 10
-    pdf.text "#{customer_data[:address]}", size: 10
-    pdf.move_down 20
+  def self.generate_customer_info(composer, customer_data)
+    items = [
+      { text: "CLIENTE\n", font: "Helvetica bold", font_size: 12 },
+      { text: "#{customer_data[:name]}\n", font_size: 10 }
+    ]
+    items << { text: "P.IVA: #{customer_data[:vat_number]}\n", font_size: 9 } if customer_data[:vat_number].present?
+    items << { text: "C.F.: #{customer_data[:fiscal_code]}\n", font_size: 9 } if customer_data[:fiscal_code].present? && customer_data[:fiscal_code] != customer_data[:vat_number]
+    items << { text: "#{customer_data[:address]}\n", font_size: 9 } if customer_data[:address].present?
+    composer.formatted_text(items, margin: [ 0, 0, 15, 0 ])
   end
 
   # Genera le righe della fattura
-  def self.generate_invoice_lines(pdf, lines)
+  def self.generate_invoice_lines(composer, lines)
     return unless lines&.any?
 
-    pdf.text "DETTAGLIO", size: 14, style: :bold
-    pdf.move_down 10
+    composer.text("DETTAGLIO", font: "Helvetica bold", font_size: 12, margin: [ 0, 0, 8, 0 ])
 
-    # Tabella delle righe
     table_data = [ [ "Descrizione", "Qta", "Prezzo Unit.", "Totale", "IVA%" ] ]
-
     lines.each do |line|
       table_data << [
         line[:description] || "",
         line[:quantity]&.to_s || "1",
-        "€ #{sprintf('%.2f', line[:unit_price] || 0)}",
-        "€ #{sprintf('%.2f', line[:total] || 0)}",
+        sprintf("€ %.2f", line[:unit_price] || 0),
+        sprintf("€ %.2f", line[:total] || 0),
         "#{line[:vat_rate] || 0}%"
       ]
     end
 
-    # Calcola la larghezza disponibile e distribuisci le colonne
-    available_width = pdf.bounds.width
-    pdf.table(table_data, header: true, width: available_width) do
-      row(0).font_style = :bold
-      columns(1..4).align = :right
-      self.column_widths = {
-        0 => available_width * 0.45,  # 45% per descrizione
-        1 => available_width * 0.10,  # 10% per quantità
-        2 => available_width * 0.15,  # 15% per prezzo unitario
-        3 => available_width * 0.15,  # 15% per totale
-        4 => available_width * 0.15   # 15% per IVA
-      }
+    cell_styler = lambda do |cell|
+      if cell.row == 0
+        cell.style.font = "Helvetica bold"
+        cell.style.background_color = "f0f0f0"
+      end
+      cell.style.text_align = :right if cell.column >= 1
+      cell.style.border(width: 0.5, color: "cccccc")
+      cell.style.padding = [ 4, 6, 4, 6 ]
     end
 
-    pdf.move_down 20
+    composer.table(table_data, column_widths: [ -45, -10, -15, -15, -15 ], cell_style: cell_styler)
+    composer.text("", margin: [ 0, 0, 15, 0 ])
   end
 
   # Genera il riepilogo IVA
-  def self.generate_vat_summary(pdf, vat_summary)
+  def self.generate_vat_summary(composer, vat_summary)
     return unless vat_summary&.any?
 
-    pdf.text "RIEPILOGO IVA", size: 14, style: :bold
-    pdf.move_down 10
+    composer.text("RIEPILOGO IVA", font: "Helvetica bold", font_size: 12, margin: [ 0, 0, 8, 0 ])
 
     vat_table_data = [ [ "Aliquota", "Imponibile", "Imposta" ] ]
-
     vat_summary.each do |vat|
       vat_table_data << [
         "#{vat[:vat_rate]}%",
-        "€ #{sprintf('%.2f', vat[:taxable_amount])}",
-        "€ #{sprintf('%.2f', vat[:vat_amount])}"
+        sprintf("€ %.2f", vat[:taxable_amount] || 0),
+        sprintf("€ %.2f", vat[:vat_amount] || 0)
       ]
     end
 
-    # Calcola larghezza per tabella del riepilogo (più piccola, a destra)
-    vat_table_width = pdf.bounds.width * 0.6  # 60% della larghezza disponibile
-    pdf.table(vat_table_data, header: true, width: vat_table_width) do
-      row(0).font_style = :bold
-      columns(1..2).align = :right
-      self.position = :right
-      self.column_widths = {
-        0 => vat_table_width * 0.33,
-        1 => vat_table_width * 0.33,
-        2 => vat_table_width * 0.34
-      }
+    cell_styler = lambda do |cell|
+      if cell.row == 0
+        cell.style.font = "Helvetica bold"
+        cell.style.background_color = "f0f0f0"
+      end
+      cell.style.text_align = :right if cell.column >= 1
+      cell.style.border(width: 0.5, color: "cccccc")
+      cell.style.padding = [ 4, 6, 4, 6 ]
     end
 
-    pdf.move_down 15
+    composer.table(vat_table_data, column_widths: [ -33, -33, -34 ], cell_style: cell_styler)
+    composer.text("", margin: [ 0, 0, 15, 0 ])
   end
 
   # Genera il totale
-  def self.generate_total(pdf, general_data)
-    pdf.text "TOTALE FATTURA: € #{sprintf('%.2f', general_data[:total_amount])}",
-             size: 16, style: :bold, align: :right
+  def self.generate_total(composer, general_data)
+    composer.text(sprintf("TOTALE FATTURA: € %.2f", general_data[:total_amount] || 0),
+                  font: "Helvetica bold",
+                  font_size: 14,
+                  text_align: :right,
+                  margin: [ 0, 0, 15, 0 ])
   end
 end

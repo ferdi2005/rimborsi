@@ -324,4 +324,65 @@ class ReimboursementTest < ActiveSupport::TestCase
     bank_receipt_file.close
     bank_receipt_file.unlink
   end
+
+  test "generate_pdf includes electronic invoice PDF in combined output" do
+    reimboursement = reimboursements(:one)
+    expense = reimboursement.expenses.build(
+      purpose: "Electronic invoice expense",
+      amount: 40.0,
+      requested_amount: 40.0,
+      date: Date.current,
+      fund: @fund
+    )
+
+    file = File.open(Rails.root.join("IT03237470236_g1vSP.xml"))
+    expense.attachment.attach(
+      io: file,
+      filename: "IT03237470236_g1vSP.xml",
+      content_type: "application/xml"
+    )
+    expense.save!
+    file.close
+
+    assert expense.electronic_invoice?
+    assert expense.has_invoice_pdf?
+
+    pdf_data = reimboursement.generate_pdf
+    assert_not_nil pdf_data
+    assert pdf_data.start_with?("%PDF")
+
+    # Verifica che il PDF combinato contenga sia la pagina del rimborso sia la pagina della fattura
+    doc = HexaPDF::Document.new(io: StringIO.new(pdf_data))
+    assert doc.pages.count >= 2, "Combined PDF must contain at least reimbursement page and invoice PDF page"
+  end
+
+  test "generate_pdf succeeds and retains invoice details when electronic invoice has no PDF" do
+    reimboursement = reimboursements(:one)
+    expense = reimboursement.expenses.build(
+      purpose: "Electronic invoice without PDF expense",
+      amount: 40.0,
+      requested_amount: 40.0,
+      date: Date.current,
+      fund: @fund
+    )
+
+    file = File.open(Rails.root.join("IT03237470236_g1vSP.xml"))
+    expense.attachment.attach(
+      io: file,
+      filename: "IT03237470236_g1vSP.xml",
+      content_type: "application/xml"
+    )
+    expense.save!
+    file.close
+
+    # Rimuovi il PDF per simulare la mancata generazione
+    expense.pdf_attachment.purge
+    expense.reload
+    assert expense.electronic_invoice?
+    assert_not expense.has_invoice_pdf?
+
+    pdf_data = reimboursement.generate_pdf
+    assert_not_nil pdf_data, "PDF must still be generated even if invoice PDF is missing"
+    assert pdf_data.start_with?("%PDF")
+  end
 end

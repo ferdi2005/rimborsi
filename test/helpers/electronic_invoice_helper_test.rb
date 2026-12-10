@@ -164,13 +164,6 @@ class ElectronicInvoiceHelperTest < ActiveSupport::TestCase
   end
 
   test "should regenerate PDF when attachment changes" do
-    # Crea una spesa con fattura elettronica
-    expense = Expense.create!(
-      description: "Test expense",
-      amount: 100.0,
-      category: "Travel"
-    )
-
     # Simula l'attachment di una fattura elettronica
     xml_content = <<~XML
       <?xml version="1.0" encoding="UTF-8"?>
@@ -192,12 +185,22 @@ class ElectronicInvoiceHelperTest < ActiveSupport::TestCase
     temp_file.write(xml_content)
     temp_file.rewind
 
+    # Crea una spesa con fattura elettronica
+    expense = Expense.new(
+      purpose: "Test expense",
+      amount: 100.0,
+      fund: funds(:one),
+      reimboursement: reimboursements(:one),
+      date: Date.current
+    )
+
     # Allega il primo file
     expense.attachment.attach(
       io: temp_file,
       filename: "invoice_old.xml",
       content_type: "application/xml"
     )
+    expense.save!
 
     temp_file.close
     temp_file.unlink
@@ -234,6 +237,7 @@ class ElectronicInvoiceHelperTest < ActiveSupport::TestCase
       filename: "invoice_new.xml",
       content_type: "application/xml"
     )
+    expense.save!
 
     new_temp_file.close
     new_temp_file.unlink

@@ -1,7 +1,7 @@
 ENV["RAILS_ENV"] ||= "test"
 require_relative "../config/environment"
 
-ActiveRecord::Migration.maintain_test_schema = false
+ActiveRecord.maintain_test_schema = false if ActiveRecord.respond_to?(:maintain_test_schema=)
 require "rails/test_help"
 
 module ActiveSupport
