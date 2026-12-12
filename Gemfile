@@ -99,7 +99,10 @@ gem "nokogiri", "~> 1.13"
 gem "iban-tools"
 
 gem "sidekiq", "~> 7.3"
+gem "sidekiq-cron", "~> 2.4"
 
 gem "pdfinfo"
 
 gem "rails_pulse"
+
+gem "mcp", "~> 1.13"

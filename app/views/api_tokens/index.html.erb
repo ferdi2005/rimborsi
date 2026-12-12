@@ -1,0 +1,168 @@
+<div class="container">
+  <div class="row justify-content-center">
+    <div class="col-lg-10">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h3 mb-0"><%= t("api_tokens.index.title") %></h1>
+      </div>
+
+      <% if @created_token.present? %>
+        <div class="alert alert-warning" role="alert">
+          <h5 class="alert-heading"><%= t("api_tokens.index.created_title") %></h5>
+          <p class="mb-2"><%= t("api_tokens.index.created_warning") %></p>
+          <div class="input-group">
+            <input type="text" readonly class="form-control font-monospace" id="created-api-token-input" value="<%= @created_token %>">
+            <button class="btn btn-outline-dark" type="button" id="copy-api-token-btn">
+              <i class="fas fa-copy me-1"></i><%= t("api_tokens.index.copy_button") %>
+            </button>
+          </div>
+          <code id="created-api-token" class="d-none"><%= @created_token %></code>
+        </div>
+        <script>
+          (function() {
+            var btn = document.getElementById("copy-api-token-btn");
+            var input = document.getElementById("created-api-token-input");
+            if (btn && input && navigator.clipboard) {
+              btn.addEventListener("click", function() {
+                navigator.clipboard.writeText(input.value);
+                btn.textContent = "<%= j t("api_tokens.index.copied_button") %>";
+              });
+            }
+          })();
+        </script>
+      <% end %>
+
+      <div class="card mb-4">
+        <div class="card-header">
+          <h2 class="h5 mb-0"><%= t("api_tokens.index.mcp_info_title") %></h2>
+        </div>
+        <div class="card-body">
+          <p class="mb-2"><%= t("api_tokens.index.mcp_info_description") %></p>
+          <ul class="mb-0">
+            <li>
+              <strong><%= t("api_tokens.index.mcp_endpoint_label") %></strong>
+              <code><%= "#{request.base_url}/mcp" %></code>
+            </li>
+            <li>
+              <strong><%= t("api_tokens.index.mcp_header_label") %></strong>
+              <code>Authorization: Bearer &lt;token&gt;</code>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card mb-4">
+        <div class="card-header">
+          <h2 class="h5 mb-0"><%= t("api_tokens.index.new_title") %></h2>
+        </div>
+        <div class="card-body">
+          <%= form_with model: @api_token, url: api_tokens_path, method: :post, local: true, class: "row g-3" do |f| %>
+            <% if @api_token.errors.any? %>
+              <div class="col-12">
+                <div class="alert alert-danger mb-0">
+                  <ul class="mb-0">
+                    <% @api_token.errors.full_messages.each do |msg| %>
+                      <li><%= msg %></li>
+                    <% end %>
+                  </ul>
+                </div>
+              </div>
+            <% end %>
+
+            <div class="col-md-6">
+              <%= f.label :name, t("api_tokens.index.name_label"), class: "form-label" %>
+              <%= f.text_field :name, class: "form-control", placeholder: t("api_tokens.index.name_placeholder"), required: true %>
+            </div>
+
+            <div class="col-md-6">
+              <%= label_tag "api_token_expires_in_days", t("api_tokens.index.expiry_label"), class: "form-label" %>
+              <%= select_tag "api_token[expires_in_days]",
+                             options_for_select([
+                               [t("api_tokens.index.expiry_never"), ""],
+                               [t("api_tokens.index.expiry_30"), "30"],
+                               [t("api_tokens.index.expiry_90"), "90"],
+                               [t("api_tokens.index.expiry_365"), "365"]
+                             ]),
+                             class: "form-select",
+                             id: "api_token_expires_in_days" %>
+            </div>
+
+            <div class="col-12">
+              <span class="form-label d-block"><%= t("api_tokens.index.scopes_label") %></span>
+              <% selected_scopes = @api_token.scope_list %>
+              <% ApiToken::ALL_SCOPES.each do |scope| %>
+                <div class="form-check form-check-inline">
+                  <%= check_box_tag "api_token[scopes][]", scope, selected_scopes.include?(scope), id: "scope_#{scope.tr(':', '_')}", class: "form-check-input" %>
+                  <%= label_tag "scope_#{scope.tr(':', '_')}", t("api_tokens.scopes.#{scope.tr(':', '_')}"), class: "form-check-label" %>
+                </div>
+              <% end %>
+            </div>
+
+            <div class="col-12">
+              <%= f.submit t("api_tokens.index.submit_button"), class: "btn btn-primary" %>
+            </div>
+          <% end %>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="h5 mb-0"><%= t("api_tokens.index.list_title") %></h2>
+        </div>
+        <div class="card-body p-0">
+          <% if @api_tokens.any? %>
+            <div class="table-responsive">
+              <table class="table table-striped mb-0 align-middle">
+                <thead>
+                  <tr>
+                    <th><%= t("api_tokens.index.th_name") %></th>
+                    <th><%= t("api_tokens.index.th_prefix") %></th>
+                    <th><%= t("api_tokens.index.th_scopes") %></th>
+                    <th><%= t("api_tokens.index.th_last_used") %></th>
+                    <th><%= t("api_tokens.index.th_expires") %></th>
+                    <th><%= t("api_tokens.index.th_status") %></th>
+                    <th class="text-end"><%= t("api_tokens.index.th_actions") %></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% @api_tokens.each do |token| %>
+                    <tr>
+                      <td><%= token.name %></td>
+                      <td><code><%= token.token_prefix %>...</code></td>
+                      <td>
+                        <% token.scope_list.each do |scope| %>
+                          <span class="badge bg-light text-dark border me-1"><%= scope %></span>
+                        <% end %>
+                      </td>
+                      <td><%= token.last_used_at ? token.last_used_at.strftime("%d/%m/%Y %H:%M") : t("api_tokens.index.never_used") %></td>
+                      <td><%= token.expires_at ? token.expires_at.strftime("%d/%m/%Y %H:%M") : t("api_tokens.index.expiry_never") %></td>
+                      <td>
+                        <% if token.revoked? %>
+                          <span class="badge bg-secondary"><%= t("api_tokens.index.status_revoked") %></span>
+                        <% elsif token.expired? %>
+                          <span class="badge bg-warning text-dark"><%= t("api_tokens.index.status_expired") %></span>
+                        <% else %>
+                          <span class="badge bg-success"><%= t("api_tokens.index.status_active") %></span>
+                        <% end %>
+                      </td>
+                      <td class="text-end">
+                        <% if token.active? %>
+                          <%= button_to t("api_tokens.index.revoke_button"),
+                                        api_token_path(token),
+                                        method: :delete,
+                                        data: { turbo_confirm: t("api_tokens.index.revoke_confirm") },
+                                        class: "btn btn-sm btn-outline-danger" %>
+                        <% end %>
+                      </td>
+                    </tr>
+                  <% end %>
+                </tbody>
+              </table>
+            </div>
+          <% else %>
+            <p class="text-muted p-3 mb-0"><%= t("api_tokens.index.empty") %></p>
+          <% end %>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

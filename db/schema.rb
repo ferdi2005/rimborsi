@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_09_24_170000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_11_134600) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -40,6 +40,21 @@ ActiveRecord::Schema[7.2].define(version: 2026_09_24_170000) do
     t.bigint "blob_id", null: false
     t.string "variation_digest", null: false
     t.index ["blob_id", "variation_digest"], name: "index_active_storage_variant_records_uniqueness", unique: true
+  end
+
+  create_table "api_tokens", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "name", null: false
+    t.string "token_digest", null: false
+    t.string "token_prefix", null: false
+    t.string "scopes", default: "reimbursements:read reimbursements:write reimbursements:submit", null: false
+    t.datetime "last_used_at"
+    t.datetime "expires_at"
+    t.datetime "revoked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["token_digest"], name: "index_api_tokens_on_token_digest", unique: true
+    t.index ["user_id"], name: "index_api_tokens_on_user_id"
   end
 
   create_table "bank_accounts", force: :cascade do |t|
@@ -91,6 +106,19 @@ ActiveRecord::Schema[7.2].define(version: 2026_09_24_170000) do
     t.boolean "active"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+  end
+
+  create_table "mcp_idempotency_keys", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "tool_name", null: false
+    t.string "key", null: false
+    t.text "response_payload", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["expires_at"], name: "index_mcp_idempotency_keys_on_expires_at"
+    t.index ["user_id", "tool_name", "key"], name: "idx_mcp_idempotency_unique", unique: true
+    t.index ["user_id"], name: "index_mcp_idempotency_keys_on_user_id"
   end
 
   create_table "notes", force: :cascade do |t|
@@ -372,9 +400,11 @@ ActiveRecord::Schema[7.2].define(version: 2026_09_24_170000) do
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "api_tokens", "users"
   add_foreign_key "bank_accounts", "users"
   add_foreign_key "expenses", "funds"
   add_foreign_key "expenses", "reimboursements"
+  add_foreign_key "mcp_idempotency_keys", "users"
   add_foreign_key "notes", "reimboursements"
   add_foreign_key "notes", "users"
   add_foreign_key "rails_pulse_exception_occurrences", "rails_pulse_exception_groups", column: "exception_group_id"

@@ -3,6 +3,11 @@ Rails.application.routes.draw do
   resources :vehicles
   resources :bank_accounts
   resources :funds
+  resources :api_tokens, only: [ :index, :create, :destroy ]
+
+  post "/mcp", to: "mcp#handle"
+  get "/mcp", to: "mcp#method_not_allowed"
+  delete "/mcp", to: "mcp#method_not_allowed"
   resources :expenses do
     member do
       get :download_invoice_pdf

@@ -16,6 +16,7 @@ it:
       project: "Progetto"
       role: "Ruolo"
       note: "Nota"
+      api_token: "Token API"
     attributes:
       expense:
         amount: Importo
@@ -97,6 +98,11 @@ it:
         reimboursement_id: Rimborso
         user: Utente
         user_id: Utente
+      api_token:
+        name: Nome
+        scopes: Permessi
+        expires_at: Scadenza
+        last_used_at: Ultimo utilizzo
       created_at: Creato il
       updated_at: Aggiornato il
     errors:
@@ -155,6 +161,11 @@ it:
           attributes:
             locale:
               inclusion: deve essere %{locales}
+        api_token:
+          attributes:
+            scopes:
+              empty: deve includere almeno un permesso valido
+              invalid_scopes: "contiene permessi non validi: %{scopes}"
       messages:
         blank: non può essere vuoto
         not_a_number: deve essere un numero
@@ -365,6 +376,9 @@ it:
       create_success: Ruolo creato con successo.
       update_success: Ruolo aggiornato con successo.
       delete_success: Ruolo eliminato con successo.
+    api_tokens:
+      create_success: "Token API \"%{name}\" creato con successo."
+      revoke_success: "Token API \"%{name}\" revocato."
   layouts:
     navbar:
       brand: Rimborsi
@@ -377,6 +391,7 @@ it:
       user_management: Gestione utenti
       role_management: Gestione ruoli
       profile: Profilo
+      api_tokens: Token API
       logout: Logout
       login: Login
       register: Registrati
@@ -1095,6 +1110,46 @@ it:
       <ul class="mb-0 ps-3">
         <li class="mb-2"><strong>Ricevuta bancaria / ricevuta tasso di cambio:</strong> è possibile allegare la ricevuta bancaria per ciascuna spesa (per esempio se la spesa è stata sostenuta in valuta estera o per chi è Dipendente / collaboratore).</li>
       </ul>
+  api_tokens:
+    scopes:
+      reimbursements_read: Lettura rimborsi e anagrafiche
+      reimbursements_write: Creazione e modifica bozze e spese
+      reimbursements_submit: Invio definitivo dei rimborsi
+    index:
+      title: Token API
+      created_title: Nuovo token API generato
+      created_warning: Copia questo token adesso. Per sicurezza non verrà più mostrato in chiaro.
+      copy_button: Copia
+      copied_button: Copiato
+      mcp_info_title: Configurazione client MCP
+      mcp_info_description: Collega il tuo assistente AI all'endpoint remoto MCP autenticandoti con un token personale.
+      mcp_endpoint_label: "Endpoint:"
+      mcp_header_label: "Intestazione HTTP:"
+      new_title: Nuovo token API
+      name_label: Nome token
+      name_placeholder: "Es. Claude Code portatile"
+      expiry_label: Scadenza
+      expiry_never: Nessuna scadenza
+      expiry_30: 30 giorni
+      expiry_90: 90 giorni
+      expiry_365: 365 giorni
+      scopes_label: Permessi
+      submit_button: Genera token
+      list_title: Token generati
+      th_name: Nome
+      th_prefix: Prefisso
+      th_scopes: Permessi
+      th_last_used: Ultimo utilizzo
+      th_expires: Scadenza
+      th_status: Stato
+      th_actions: Azioni
+      never_used: Mai usato
+      status_active: Attivo
+      status_revoked: Revocato
+      status_expired: Scaduto
+      revoke_button: Revoca
+      revoke_confirm: Sei sicuro di voler revocare questo token? I client che lo usano non potranno più accedere.
+      empty: Nessun token API creato.
 
 
 

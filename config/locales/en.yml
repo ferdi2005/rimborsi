@@ -16,6 +16,7 @@ en:
       project: Project
       role: Role
       note: Note
+      api_token: API token
     attributes:
       expense:
         amount: Amount
@@ -97,6 +98,11 @@ en:
         reimboursement_id: Reimbursement
         user: User
         user_id: User
+      api_token:
+        name: Name
+        scopes: Scopes
+        expires_at: Expiration
+        last_used_at: Last used
       created_at: Created at
       updated_at: Updated at
     errors:
@@ -155,6 +161,11 @@ en:
           attributes:
             locale:
               inclusion: must be %{locales}
+        api_token:
+          attributes:
+            scopes:
+              empty: must include at least one valid scope
+              invalid_scopes: "contains invalid scopes: %{scopes}"
       messages:
         blank: is required
         not_a_number: must be a number
@@ -484,6 +495,9 @@ en:
       create_success: Role created successfully.
       update_success: Role updated successfully.
       delete_success: Role deleted successfully.
+    api_tokens:
+      create_success: "API token \"%{name}\" created successfully."
+      revoke_success: "API token \"%{name}\" revoked."
   layouts:
     navbar:
       brand: Rimborsi
@@ -496,6 +510,7 @@ en:
       user_management: User management
       role_management: Role management
       profile: Profile
+      api_tokens: API tokens
       logout: Logout
       login: Login
       register: Register
@@ -1095,5 +1110,45 @@ en:
       <ul class="mb-0 ps-3">
         <li class="mb-2"><strong>Bank receipt / exchange rate receipt:</strong> you can attach, other than the main receipt, a bank receipt for each expense (e.g. if the expense was paid in a foreign currency or for employee / collaborator roles).</li>
       </ul>
+  api_tokens:
+    scopes:
+      reimbursements_read: Read reimbursements and profile data
+      reimbursements_write: Create and edit drafts and expenses
+      reimbursements_submit: Submit reimbursements for approval
+    index:
+      title: API tokens
+      created_title: New API token generated
+      created_warning: Copy this token now. For security reasons it will not be shown again in plain text.
+      copy_button: Copy
+      copied_button: Copied
+      mcp_info_title: MCP client setup
+      mcp_info_description: Connect your AI assistant to the remote MCP endpoint authenticating with a personal token.
+      mcp_endpoint_label: "Endpoint:"
+      mcp_header_label: "HTTP header:"
+      new_title: New API token
+      name_label: Token name
+      name_placeholder: "e.g. Claude Code laptop"
+      expiry_label: Expiration
+      expiry_never: No expiration
+      expiry_30: 30 days
+      expiry_90: 90 days
+      expiry_365: 365 days
+      scopes_label: Scopes
+      submit_button: Generate token
+      list_title: Generated tokens
+      th_name: Name
+      th_prefix: Prefix
+      th_scopes: Scopes
+      th_last_used: Last used
+      th_expires: Expires
+      th_status: Status
+      th_actions: Actions
+      never_used: Never used
+      status_active: Active
+      status_revoked: Revoked
+      status_expired: Expired
+      revoke_button: Revoke
+      revoke_confirm: Are you sure you want to revoke this token? Clients using it will immediately lose access.
+      empty: No API tokens created yet.
 
 

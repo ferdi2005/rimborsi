@@ -1,0 +1,6 @@
+cleanup_orphaned_uploads:
+  cron: "0 3 * * * Europe/Rome"
+  class: "CleanupOrphanedUploadsJob"
+  queue: "default"
+  active_job: true
+  description: "Rimuove i blob ActiveStorage non allegati da oltre 24 ore e le chiavi di idempotenza MCP scadute"

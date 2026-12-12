@@ -55,6 +55,7 @@
             </a>
             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
               <li><%= link_to t('layouts.navbar.profile'), edit_user_registration_path, class: 'dropdown-item' %></li>
+              <li><%= link_to t('layouts.navbar.api_tokens'), api_tokens_path, class: 'dropdown-item' %></li>
               <li><hr class="dropdown-divider"></li>
               <li>
                 <%= button_to t('layouts.navbar.logout'), destroy_user_session_path, 

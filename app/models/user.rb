@@ -14,6 +14,8 @@ class User < ApplicationRecord
   has_many :reimboursements, dependent: :destroy
   has_many :notes, dependent: :destroy
   has_many :expenses, through: :reimboursements
+  has_many :api_tokens, dependent: :destroy
+  has_many :mcp_idempotency_keys, dependent: :destroy
 
   # Validations
   validates :name, presence: true, length: { minimum: 2, maximum: 50 }
