@@ -6,10 +6,10 @@ module RimborsiMcp
       input_schema(
         properties: {
           reimbursement_id: { type: "integer", description: "ID of the editable reimbursement." },
-          purpose: { type: "string", description: "Expense description / purpose." },
+          purpose: { type: "string", maxLength: 2000, description: "Short, human-readable expense description (e.g. 'Biglietto treno Bari - Milano', 'Pernottamento hotel'). Do NOT include invoice/receipt numbers, document IDs, or filenames (they are already in the attached file)." },
           date: { type: "string", description: "Expense date in YYYY-MM-DD format." },
-          amount: { type: "number", minimum: 0.01, description: "Total document/receipt amount in EUR." },
-          requested_amount: { type: "number", minimum: 0.01, description: "Requested reimbursement amount in EUR (defaults to amount; cannot exceed amount)." },
+          amount: { type: "number", minimum: 0.01, maximum: MAX_DECIMAL_AMOUNT, description: "Total document/receipt amount in EUR." },
+          requested_amount: { type: "number", minimum: 0.01, maximum: MAX_DECIMAL_AMOUNT, description: "Requested reimbursement amount in EUR (defaults to amount; cannot exceed amount)." },
           attachment_signed_id: { type: "string", description: "Signed blob ID of the receipt/invoice uploaded via create_upload_url." },
           bank_receipt_signed_id: { type: "string", description: "Signed blob ID of the bank receipt (required when reimbursement role is 'employee_collaborator')." },
           idempotency_key: { type: "string", maxLength: 255, description: "Optional idempotency key to prevent duplicate expenses on retries." }
@@ -25,12 +25,23 @@ module RimborsiMcp
           reimboursement = find_user_reimbursement!(user, reimbursement_id)
           ensure_reimbursement_editable!(reimboursement)
           parsed_date = parse_date!(date, field_name: "date")
+          ensure_requested_amount_within_amount!(amount: amount, requested_amount: requested_amount || amount)
 
-          with_idempotency(user, idempotency_key) do
-            attachment_blob = resolve_unattached_blob!(attachment_signed_id, label: "attachment")
+          req_params = {
+            reimbursement_id: reimboursement.id,
+            purpose: purpose,
+            date: parsed_date.iso8601,
+            amount: amount.to_f,
+            requested_amount: (requested_amount || amount).to_f,
+            attachment_signed_id: attachment_signed_id,
+            bank_receipt_signed_id: bank_receipt_signed_id
+          }
+
+          with_idempotency(user, idempotency_key, request_params: req_params) do
+            attachment_blob = resolve_unattached_blob!(attachment_signed_id, label: "attachment", user: user)
             bank_receipt_blob =
               if bank_receipt_signed_id.present?
-                resolve_unattached_blob!(bank_receipt_signed_id, label: "bank_receipt")
+                resolve_unattached_blob!(bank_receipt_signed_id, label: "bank_receipt", user: user)
               end
 
             expense = reimboursement.expenses.build(

@@ -11,6 +11,7 @@ class Reimboursement < ApplicationRecord
   validates :project, presence: true, length: { maximum: 255 }, unless: :status_draft?
   validates :fund, presence: true, if: -> { !status_draft? && (new_record? || status_was == "draft" || fund_id_was.present?) }
   validates :role, presence: true, unless: :status_draft?
+  validates :role_other, length: { maximum: 255 }, allow_blank: true
 
   # Enumerativo per gli status
   enum :status, {
@@ -39,6 +40,8 @@ class Reimboursement < ApplicationRecord
   validate :must_have_valid_expenses, unless: :status_draft?
   validate :role_other_required_for_specific_roles, unless: :status_draft?
   validate :cannot_return_to_draft
+  validate :bank_account_must_belong_to_user
+  validate :fund_must_be_active_on_assignment
 
   # Nested attributes per le spese
   accepts_nested_attributes_for :expenses, reject_if: :all_blank, allow_destroy: true
@@ -49,6 +52,7 @@ class Reimboursement < ApplicationRecord
   scope :unpaid, -> { where.not(status: :paid) }
 
   # Callbacks
+  before_validation :clear_role_other_unless_applicable
   after_update :send_status_change_notification, if: :saved_change_to_status?
   after_save :sync_project_to_expenses, if: :saved_change_to_project?
 
@@ -212,5 +216,25 @@ class Reimboursement < ApplicationRecord
     if role_other.blank?
       errors.add(:role_other, :blank_for_selected_role)
     end
+  end
+
+  def clear_role_other_unless_applicable
+    return if role_event_co_organizer? || role_other?
+
+    self.role_other = nil
+  end
+
+  def bank_account_must_belong_to_user
+    return unless bank_account.present? && user_id.present?
+    return if bank_account.user_id == user_id
+
+    errors.add(:bank_account, :not_owned)
+  end
+
+  def fund_must_be_active_on_assignment
+    return unless fund.present? && (new_record? || will_save_change_to_fund_id?)
+    return if fund.active?
+
+    errors.add(:fund, :inactive)
   end
 end

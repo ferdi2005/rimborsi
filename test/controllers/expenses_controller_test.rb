@@ -1,48 +1,41 @@
 require "test_helper"
 
 class ExpensesControllerTest < ActionDispatch::IntegrationTest
+  include Devise::Test::IntegrationHelpers
+
   setup do
+    @user = users(:one)
+    @other_user = users(:two)
     @expense = expenses(:one)
+    @expense.pdf_attachment.attach(
+      io: StringIO.new("%PDF-1.4\ninvoice\n"),
+      filename: "fattura.pdf",
+      content_type: "application/pdf"
+    )
   end
 
-  test "should get index" do
-    get expenses_url
+  test "downloads invoice pdf for owner and blocks other non-admin users" do
+    sign_in @user
+    get download_invoice_pdf_expense_url(@expense)
     assert_response :success
+    assert_equal "application/pdf", response.media_type
+
+    other_expense = expenses(:two)
+    sign_in @user
+    get download_invoice_pdf_expense_url(other_expense)
+    assert_response :not_found
   end
 
-  test "should get new" do
-    get new_expense_url
-    assert_response :success
-  end
+  test "does not expose scaffold create, update, or destroy routes for expenses" do
+    sign_in @user
 
-  test "should create expense" do
-    assert_difference("Expense.count") do
-      post expenses_url, params: { expense: { amount: @expense.amount, arrival: @expense.arrival, brand: @expense.brand, calculation_date: @expense.calculation_date, car: @expense.car, carburante: @expense.carburante, vehicle_category_id: @expense.vehicle_category_id, date: @expense.date, departure: @expense.departure, distance: @expense.distance, fuel_id: @expense.fuel_id, manutenzione: @expense.manutenzione, model: @expense.model, pneumatici: @expense.pneumatici, purpose: @expense.purpose, quota_capitale: @expense.quota_capitale, reimboursement_id: @expense.reimboursement_id, return_trip: @expense.return_trip } }
-    end
+    post "/expenses", params: { expense: { amount: 10 } }
+    assert_response :not_found
 
-    assert_redirected_to expense_url(Expense.last)
-  end
+    patch "/expenses/#{@expense.id}", params: { expense: { amount: 10 } }
+    assert_response :not_found
 
-  test "should show expense" do
-    get expense_url(@expense)
-    assert_response :success
-  end
-
-  test "should get edit" do
-    get edit_expense_url(@expense)
-    assert_response :success
-  end
-
-  test "should update expense" do
-    patch expense_url(@expense), params: { expense: { amount: @expense.amount, arrival: @expense.arrival, brand: @expense.brand, calculation_date: @expense.calculation_date, car: @expense.car, carburante: @expense.carburante, vehicle_category_id: @expense.vehicle_category_id, date: @expense.date, departure: @expense.departure, distance: @expense.distance, fuel_id: @expense.fuel_id, manutenzione: @expense.manutenzione, model: @expense.model, pneumatici: @expense.pneumatici, purpose: @expense.purpose, quota_capitale: @expense.quota_capitale, reimboursement_id: @expense.reimboursement_id, return_trip: @expense.return_trip } }
-    assert_redirected_to expense_url(@expense)
-  end
-
-  test "should destroy expense" do
-    assert_difference("Expense.count", -1) do
-      delete expense_url(@expense)
-    end
-
-    assert_redirected_to expenses_url
+    delete "/expenses/#{@expense.id}"
+    assert_response :not_found
   end
 end

@@ -6,19 +6,19 @@ module RimborsiMcp
       input_schema(
         properties: {
           reimbursement_id: { type: "integer", description: "ID of the editable reimbursement." },
-          purpose: { type: "string", description: "Trip purpose / description." },
+          purpose: { type: "string", maxLength: 2000, description: "Trip purpose / description." },
           date: { type: "string", description: "Trip date in YYYY-MM-DD format." },
           vehicle_id: { type: "integer", description: "Vehicle ID owned by the authenticated user." },
           calculation_date: { type: "string", description: "ACI rate calculation reference date in YYYY-MM-DD format." },
-          departure: { type: "string", description: "Departure city." },
-          arrival: { type: "string", description: "Arrival city." },
-          distance: { type: "integer", minimum: 1, description: "One-way distance in km." },
+          departure: { type: "string", maxLength: 255, description: "Departure city." },
+          arrival: { type: "string", maxLength: 255, description: "Arrival city." },
+          distance: { type: "integer", minimum: 1, maximum: MAX_DISTANCE_KM, description: "One-way distance in km." },
           return_trip: { type: "boolean", description: "True if round trip (doubles the distance)." },
-          quota_capitale: { type: "number", minimum: 0, description: "ACI capital share rate (EUR/km)." },
-          carburante: { type: "number", minimum: 0, description: "ACI fuel share rate (EUR/km)." },
-          pneumatici: { type: "number", minimum: 0, description: "ACI tires share rate (EUR/km)." },
-          manutenzione: { type: "number", minimum: 0, description: "ACI maintenance share rate (EUR/km)." },
-          requested_amount: { type: "number", minimum: 0.01, description: "Optional requested amount (defaults to computed amount; cannot exceed computed amount)." },
+          quota_capitale: { type: "number", minimum: 0, maximum: MAX_DECIMAL_RATE, description: "ACI capital share rate (EUR/km)." },
+          carburante: { type: "number", minimum: 0, maximum: MAX_DECIMAL_RATE, description: "ACI fuel share rate (EUR/km)." },
+          pneumatici: { type: "number", minimum: 0, maximum: MAX_DECIMAL_RATE, description: "ACI tires share rate (EUR/km)." },
+          manutenzione: { type: "number", minimum: 0, maximum: MAX_DECIMAL_RATE, description: "ACI maintenance share rate (EUR/km)." },
+          requested_amount: { type: "number", minimum: 0.01, maximum: MAX_DECIMAL_AMOUNT, description: "Optional requested amount (defaults to computed amount; cannot exceed computed amount)." },
           idempotency_key: { type: "string", maxLength: 255, description: "Optional idempotency key to prevent duplicate car expenses on retries." }
         },
         required: %w[reimbursement_id purpose date vehicle_id calculation_date departure arrival distance return_trip quota_capitale carburante pneumatici manutenzione]
@@ -36,7 +36,37 @@ module RimborsiMcp
           parsed_date = parse_date!(date, field_name: "date")
           parsed_calc_date = parse_date!(calculation_date, field_name: "calculation_date")
 
-          with_idempotency(user, idempotency_key) do
+          expected_amount = compute_car_amount(
+            quota_capitale: quota_capitale,
+            carburante: carburante,
+            pneumatici: pneumatici,
+            manutenzione: manutenzione,
+            distance: distance,
+            return_trip: return_trip
+          )
+          if expected_amount <= 0 || expected_amount > MAX_DECIMAL_AMOUNT
+            raise McpToolError, "Computed car expense amount (€#{expected_amount}) must be between €0.01 and €#{MAX_DECIMAL_AMOUNT}"
+          end
+          ensure_requested_amount_within_amount!(amount: expected_amount, requested_amount: requested_amount)
+
+          req_params = {
+            reimbursement_id: reimboursement.id,
+            purpose: purpose,
+            date: parsed_date.iso8601,
+            vehicle_id: vehicle.id,
+            calculation_date: parsed_calc_date.iso8601,
+            departure: departure,
+            arrival: arrival,
+            distance: distance,
+            return_trip: return_trip,
+            quota_capitale: quota_capitale.to_f,
+            carburante: carburante.to_f,
+            pneumatici: pneumatici.to_f,
+            manutenzione: manutenzione.to_f,
+            requested_amount: requested_amount&.to_f
+          }
+
+          with_idempotency(user, idempotency_key, request_params: req_params) do
             expense = reimboursement.expenses.build(
               car: true,
               purpose: purpose,

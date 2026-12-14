@@ -57,4 +57,32 @@ class McpIdempotencyKeyTest < ActiveSupport::TestCase
     McpIdempotencyKey.purge_expired!
     assert_equal [ active.id ], McpIdempotencyKey.pluck(:id)
   end
+
+  test "raises ConflictError when same key is reused with different parameters" do
+    McpIdempotencyKey.fetch_or_store(
+      user: @user,
+      tool_name: "add_expense",
+      key: "same-key",
+      request_params: { reimbursement_id: 1, amount: 10.0, purpose: "Treno" }
+    ) { { expense: { id: 1 } } }
+
+    # Key order differences still match
+    replay = McpIdempotencyKey.fetch_or_store(
+      user: @user,
+      tool_name: "add_expense",
+      key: "same-key",
+      request_params: { purpose: "Treno", amount: 10.0, reimbursement_id: 1 }
+    ) { { expense: { id: 999 } } }
+    assert_equal 1, replay[:expense][:id]
+    assert_equal true, replay[:idempotent_replay]
+
+    assert_raises(McpIdempotencyKey::ConflictError) do
+      McpIdempotencyKey.fetch_or_store(
+        user: @user,
+        tool_name: "add_expense",
+        key: "same-key",
+        request_params: { reimbursement_id: 1, amount: 99.0, purpose: "Altro" }
+      ) { { expense: { id: 2 } } }
+    end
+  end
 end

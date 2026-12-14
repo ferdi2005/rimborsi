@@ -51,4 +51,32 @@ class ApiTokenTest < ActiveSupport::TestCase
     assert_not token.valid?
     assert token.errors[:scopes].any?
   end
+
+  test "enforces maximum active tokens per user and keeps legacy tokens revocable" do
+    ApiToken::MAX_ACTIVE_TOKENS_PER_USER.times do |i|
+      ApiToken.generate_for!(user: @user, name: "Token #{i}")
+    end
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      ApiToken.generate_for!(user: @user, name: "Token oltre limite")
+    end
+
+    @user.api_tokens.active.first.revoke!
+    extra, = ApiToken.generate_for!(user: @user, name: "Token dopo revoca")
+    assert extra.active?
+
+    # Legacy token containing reimbursements:submit remains authenticatable and revocable
+    legacy_raw = "rmb_legacy_test_token_123456"
+    legacy = ApiToken.new(
+      user: @user,
+      name: "Legacy",
+      token_digest: ApiToken.digest(legacy_raw),
+      token_prefix: legacy_raw[0, 12],
+      scopes: "reimbursements:read reimbursements:write reimbursements:submit"
+    )
+    legacy.save!(validate: false)
+    assert_equal legacy, ApiToken.authenticate(legacy_raw)
+    legacy.revoke!
+    assert legacy.reload.revoked?
+  end
 end

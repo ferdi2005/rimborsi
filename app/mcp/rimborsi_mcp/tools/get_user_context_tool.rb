@@ -58,6 +58,18 @@ module RimborsiMcp
                 requires_role_other: role_key.in?(%w[event_co_organizer other]),
                 requires_bank_receipt_on_expenses: role_key == "employee_collaborator"
               }
+            end,
+            allowed_vehicle_categories: Vehicle.vehicle_categories.keys.map do |cat_key|
+              {
+                key: cat_key,
+                label: Vehicle.new(vehicle_category: cat_key).category_label
+              }
+            end,
+            allowed_fuel_types: Vehicle.fuel_types.keys.map do |fuel_key|
+              {
+                key: fuel_key,
+                label: Vehicle.new(fuel_type: fuel_key).fuel_label
+              }
             end
           )
         end

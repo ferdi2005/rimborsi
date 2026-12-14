@@ -1,5 +1,7 @@
 class McpController < ActionController::API
+  before_action :validate_origin!
   before_action :authenticate_api_token!
+  before_action :enforce_token_rate_limit!
   before_action :set_locale, only: [ :handle ]
   around_action :with_active_storage_url_options, only: [ :handle ]
 
@@ -11,17 +13,6 @@ class McpController < ActionController::API
   end
 
   def handle
-    body = request.raw_post.to_s
-    if body.blank?
-      return render_jsonrpc_error(-32700, "Parse error: empty request body", status: :bad_request)
-    end
-
-    begin
-      JSON.parse(body)
-    rescue JSON::ParserError
-      return render_jsonrpc_error(-32700, "Parse error: invalid JSON", status: :bad_request)
-    end
-
     server = RimborsiMcp::ServerFactory.build(
       server_context: {
         user: @current_user,
@@ -30,7 +21,7 @@ class McpController < ActionController::API
       }
     )
 
-    result = server.handle_json(body)
+    result = server.handle_json(request.raw_post.to_s)
     if result.blank?
       head :accepted
     else
@@ -43,6 +34,30 @@ class McpController < ActionController::API
   end
 
   private
+
+  def validate_origin!
+    origin = request.headers["Origin"].to_s.strip
+    return if origin.blank?
+
+    allowed_origins = [ request.base_url ] + ENV.fetch("MCP_ALLOWED_ORIGINS", "").split(",").map(&:strip).reject(&:blank?)
+    return if allowed_origins.include?(origin)
+
+    render json: { error: "Forbidden origin" }, status: :forbidden
+  end
+
+  def enforce_token_rate_limit!
+    return unless @current_api_token
+
+    allowed, retry_after = RimborsiMcp::RateLimiter.check!(
+      key: "token:#{@current_api_token.id}",
+      limit: RimborsiMcp::RateLimiter::TOKEN_LIMIT,
+      period: RimborsiMcp::RateLimiter::WINDOW_SECONDS
+    )
+    return if allowed
+
+    response.headers["Retry-After"] = retry_after.to_s
+    render json: { error: "Rate limit exceeded" }, status: :too_many_requests
+  end
 
   def authenticate_api_token!
     user = request.env["warden"]&.authenticate(:api_token, scope: :user, store: false)
@@ -71,16 +86,5 @@ class McpController < ActionController::API
     ) do
       yield
     end
-  end
-
-  def render_jsonrpc_error(code, message, status:)
-    render json: {
-      jsonrpc: "2.0",
-      id: nil,
-      error: {
-        code: code,
-        message: message
-      }
-    }, status: status
   end
 end

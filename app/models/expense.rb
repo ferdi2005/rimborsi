@@ -1,4 +1,12 @@
 class Expense < ApplicationRecord
+  MAX_AMOUNT = 50_000.00
+  MAX_DISTANCE_KM = 10_000
+  MAX_CAR_RATE_PER_KM = 10.0
+  CAR_FIELDS = %i[
+    vehicle_id calculation_date departure arrival distance return_trip
+    quota_capitale carburante pneumatici manutenzione
+  ].freeze
+
   belongs_to :reimboursement
   belongs_to :vehicle, optional: true
   belongs_to :fund, optional: true
@@ -19,8 +27,9 @@ class Expense < ApplicationRecord
 
   # Validazioni
   validates :amount, presence: true, unless: -> { car? || reimboursement&.status_draft? }
-  validates :amount, numericality: { greater_than: 0 }, allow_blank: true
-  validates :requested_amount, presence: true, numericality: { greater_than: 0 }, unless: -> { reimboursement&.status_draft? }
+  validates :amount, numericality: { greater_than: 0, less_than_or_equal_to: MAX_AMOUNT }, allow_blank: true
+  validates :requested_amount, presence: true, unless: -> { reimboursement&.status_draft? }
+  validates :requested_amount, numericality: { greater_than: 0, less_than_or_equal_to: MAX_AMOUNT }, allow_blank: true
   validates :purpose, presence: true, unless: -> { reimboursement&.status_draft? }
   validates :date, presence: true, unless: -> { reimboursement&.status_draft? }
 
@@ -41,13 +50,20 @@ class Expense < ApplicationRecord
   # Validazioni specifiche per spese auto
   validates :calculation_date, presence: true, if: -> { car? && !reimboursement&.status_draft? }
   validates :departure, presence: true, if: -> { car? && !reimboursement&.status_draft? }
+  validates :departure, length: { maximum: 255 }, allow_blank: true
   validates :arrival, presence: true, if: -> { car? && !reimboursement&.status_draft? }
-  validates :distance, presence: true, numericality: { greater_than: 0 }, if: -> { car? && !reimboursement&.status_draft? }
+  validates :arrival, length: { maximum: 255 }, allow_blank: true
+  validates :distance, presence: true, if: -> { car? && !reimboursement&.status_draft? }
+  validates :distance, numericality: { greater_than: 0, less_than_or_equal_to: MAX_DISTANCE_KM }, allow_blank: true, if: :car?
   validates :vehicle, presence: true, if: -> { car? && !reimboursement&.status_draft? }
-  validates :quota_capitale, presence: true, numericality: { greater_than_or_equal_to: 0 }, if: -> { car? && !reimboursement&.status_draft? }
-  validates :carburante, presence: true, numericality: { greater_than_or_equal_to: 0 }, if: -> { car? && !reimboursement&.status_draft? }
-  validates :pneumatici, presence: true, numericality: { greater_than_or_equal_to: 0 }, if: -> { car? && !reimboursement&.status_draft? }
-  validates :manutenzione, presence: true, numericality: { greater_than_or_equal_to: 0 }, if: -> { car? && !reimboursement&.status_draft? }
+  %i[quota_capitale carburante pneumatici manutenzione].each do |rate_attr|
+    validates rate_attr, presence: true, if: -> { car? && !reimboursement&.status_draft? }
+    validates rate_attr, numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: MAX_CAR_RATE_PER_KM }, allow_blank: true, if: :car?
+  end
+  validate :vehicle_must_belong_to_reimboursement_user
+
+  # Normalizza i campi auto se la spesa non è di tipo auto
+  before_validation :clear_car_fields_if_not_car, unless: :car?
 
   # Callback per calcolare automaticamente l'importo per le spese auto
   before_validation :calculate_auto_amount, if: :car?
@@ -62,8 +78,9 @@ class Expense < ApplicationRecord
   # Callback per aggiornare lo stato del rimborso quando una spesa viene approvata
   after_update :update_reimboursement_status, if: :saved_change_to_status?
 
-  # Callback per controllare file duplicati dopo la creazione
-  after_create :check_for_duplicate_attachments
+  # Callback per controllare file duplicati in creazione o sostituzione allegato
+  before_save :track_attachment_change
+  after_save :check_for_duplicate_attachments, if: :attachment_changed_for_duplicate_check?
 
 
   def sync_fund_from_reimboursement
@@ -101,7 +118,19 @@ class Expense < ApplicationRecord
   end
 
   private
-    # Metodo per calcolare l'importo delle spese auto
+
+  def clear_car_fields_if_not_car
+    CAR_FIELDS.each { |field| public_send("#{field}=", nil) }
+  end
+
+  def vehicle_must_belong_to_reimboursement_user
+    return unless car? && vehicle.present? && reimboursement&.user_id.present?
+    return if vehicle.user_id == reimboursement.user_id
+
+    errors.add(:vehicle, :not_owned)
+  end
+
+  # Metodo per calcolare l'importo delle spese auto
   def calculate_auto_amount
     return unless car? && quota_capitale && carburante && pneumatici && manutenzione && distance
 
@@ -276,8 +305,17 @@ class Expense < ApplicationRecord
     end
   end
 
+  def track_attachment_change
+    @attachment_changed_for_duplicate_check = attachment_changes["attachment"].present?
+  end
+
+  def attachment_changed_for_duplicate_check?
+    !!@attachment_changed_for_duplicate_check
+  end
+
   # Controlla se esistono file duplicati e crea una nota
   def check_for_duplicate_attachments
+    @attachment_changed_for_duplicate_check = false
     return unless attachment.attached?
     return unless attachment.blob.present?
 

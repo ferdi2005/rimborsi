@@ -128,6 +128,7 @@ it:
               not_a_number: deve essere un numero valido
             vehicle:
               blank: è obbligatorio per le spese auto
+              not_owned: deve appartenere all'utente del rimborso
             quota_capitale:
               blank: è obbligatoria per le spese auto
               greater_than_or_equal_to: deve essere maggiore o uguale a 0
@@ -146,8 +147,14 @@ it:
               not_a_number: deve essere un numero valido
         bank_account:
           attributes:
+            base:
+              max_per_user: "Hai raggiunto il limite massimo di %{limit} conti bancari. Elimina un conto esistente prima di aggiungerne uno nuovo."
             bic_swift:
               required_for_non_italian: è obbligatorio per conti bancari non italiani
+        vehicle:
+          attributes:
+            base:
+              max_per_user: "Hai raggiunto il limite massimo di %{limit} veicoli. Elimina un veicolo esistente prima di aggiungerne uno nuovo."
         reimboursement:
           attributes:
             base:
@@ -157,12 +164,18 @@ it:
               blank_for_selected_role: deve essere compilato per il ruolo selezionato
             status:
               cannot_return_to_draft: non può tornare in bozza
+            bank_account:
+              not_owned: deve appartenere all'utente richiedente
+            fund:
+              inactive: non è attivo
         user:
           attributes:
             locale:
               inclusion: deve essere %{locales}
         api_token:
           attributes:
+            base:
+              max_active_tokens: "Hai raggiunto il limite massimo di %{limit} token API attivi. Revoca un token esistente prima di crearne uno nuovo."
             scopes:
               empty: deve includere almeno un permesso valido
               invalid_scopes: "contiene permessi non validi: %{scopes}"
@@ -171,6 +184,7 @@ it:
         not_a_number: deve essere un numero
         greater_than: deve essere maggiore di %{count}
         greater_than_or_equal_to: deve essere maggiore o uguale a %{count}
+        less_than_or_equal_to: deve essere minore o uguale a %{count}
         invalid: non è valido
         taken: è già in uso
         too_short: è troppo corto (minimo %{count} caratteri)
@@ -331,10 +345,12 @@ it:
       create_success: Conto bancario creato con successo.
       update_success: Conto bancario aggiornato con successo.
       delete_success: Conto bancario eliminato con successo.
+      delete_error: Impossibile eliminare il conto bancario perché è associato a uno o più rimborsi.
     vehicles:
       create_success: Veicolo creato con successo.
       update_success: Veicolo aggiornato con successo.
       delete_success: Veicolo eliminato con successo.
+      delete_error: Impossibile eliminare il veicolo perché è associato a una o più spese.
     funds:
       create_success: Fondo creato con successo.
       update_success: Fondo aggiornato con successo.
@@ -1114,7 +1130,6 @@ it:
     scopes:
       reimbursements_read: Lettura rimborsi e anagrafiche
       reimbursements_write: Creazione e modifica bozze e spese
-      reimbursements_submit: Invio definitivo dei rimborsi
     index:
       title: Token API
       created_title: Nuovo token API generato

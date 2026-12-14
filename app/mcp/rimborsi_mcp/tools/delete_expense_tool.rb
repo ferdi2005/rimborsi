@@ -24,6 +24,10 @@ module RimborsiMcp
             raise McpToolError, "Expense ##{expense.id} cannot be deleted in status '#{expense.status}'"
           end
 
+          if !reimboursement.status_draft? && reimboursement.expenses.count <= 1
+            raise McpToolError, "Cannot delete the last expense from a non-draft reimbursement"
+          end
+
           expense.destroy!
           json_response(deleted: true, expense_id: expense_id, reimbursement_id: reimboursement.id)
         end

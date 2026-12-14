@@ -128,6 +128,7 @@ en:
               not_a_number: must be a valid number
             vehicle:
               blank: is required for car expenses
+              not_owned: must belong to the reimbursement user
             quota_capitale:
               blank: is required for car expenses
               greater_than_or_equal_to: must be greater than or equal to 0
@@ -146,8 +147,14 @@ en:
               not_a_number: must be a valid number
         bank_account:
           attributes:
+            base:
+              max_per_user: "You have reached the maximum limit of %{limit} bank accounts. Delete an existing account before adding a new one."
             bic_swift:
               required_for_non_italian: is required for non-Italian bank accounts
+        vehicle:
+          attributes:
+            base:
+              max_per_user: "You have reached the maximum limit of %{limit} vehicles. Delete an existing vehicle before adding a new one."
         reimboursement:
           attributes:
             base:
@@ -157,12 +164,18 @@ en:
               blank_for_selected_role: must be filled for the selected role
             status:
               cannot_return_to_draft: cannot return to draft
+            bank_account:
+              not_owned: must belong to the requesting user
+            fund:
+              inactive: is not active
         user:
           attributes:
             locale:
               inclusion: must be %{locales}
         api_token:
           attributes:
+            base:
+              max_active_tokens: "You have reached the maximum limit of %{limit} active API tokens. Revoke an existing token before creating a new one."
             scopes:
               empty: must include at least one valid scope
               invalid_scopes: "contains invalid scopes: %{scopes}"
@@ -171,6 +184,7 @@ en:
         not_a_number: must be a number
         greater_than: must be greater than %{count}
         greater_than_or_equal_to: must be greater than or equal to %{count}
+        less_than_or_equal_to: must be less than or equal to %{count}
         invalid: is not valid
         taken: is already in use
         too_short: is too short (minimum %{count} characters)
@@ -450,10 +464,12 @@ en:
       create_success: Bank account created successfully.
       update_success: Bank account updated successfully.
       delete_success: Bank account deleted successfully.
+      delete_error: Cannot delete bank account because it is associated with one or more reimbursements.
     vehicles:
       create_success: Vehicle created successfully.
       update_success: Vehicle updated successfully.
       delete_success: Vehicle deleted successfully.
+      delete_error: Cannot delete vehicle because it is associated with one or more expenses.
     funds:
       create_success: Fund created successfully.
       update_success: Fund updated successfully.
@@ -1114,7 +1130,6 @@ en:
     scopes:
       reimbursements_read: Read reimbursements and profile data
       reimbursements_write: Create and edit drafts and expenses
-      reimbursements_submit: Submit reimbursements for approval
     index:
       title: API tokens
       created_title: New API token generated

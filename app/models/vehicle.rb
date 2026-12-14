@@ -1,4 +1,6 @@
 class Vehicle < ApplicationRecord
+  MAX_PER_USER = 10
+
   belongs_to :user
   has_many :expenses, dependent: :restrict_with_error
 
@@ -31,6 +33,7 @@ class Vehicle < ApplicationRecord
   validates :fuel_type, presence: true
   validates :brand, presence: true, length: { minimum: 1, maximum: 50 }
   validates :model, presence: true, length: { minimum: 1, maximum: 50 }
+  validate :validate_user_limit, on: :create
 
   # Callback per gestire un solo veicolo predefinito per utente
   before_save :ensure_single_default_vehicle
@@ -114,5 +117,12 @@ class Vehicle < ApplicationRecord
 
     # Rimuovi il flag predefinito da tutti gli altri veicoli dell'utente
     user.vehicles.where.not(id: id).update_all(default: false)
+  end
+
+  def validate_user_limit
+    return unless user
+    return if user.vehicles.count < MAX_PER_USER
+
+    errors.add(:base, :max_per_user, limit: MAX_PER_USER)
   end
 end

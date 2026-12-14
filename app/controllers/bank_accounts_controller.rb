@@ -57,11 +57,14 @@ class BankAccountsController < ApplicationController
 
   # DELETE /bank_accounts/1 or /bank_accounts/1.json
   def destroy
-    @bank_account.destroy!
-
     respond_to do |format|
-      format.html { redirect_to bank_accounts_path, status: :see_other, notice: t("controllers.bank_accounts.delete_success") }
-      format.json { head :no_content }
+      if @bank_account.destroy
+        format.html { redirect_to bank_accounts_path, status: :see_other, notice: t("controllers.bank_accounts.delete_success") }
+        format.json { head :no_content }
+      else
+        format.html { redirect_to bank_accounts_path, status: :see_other, alert: t("controllers.bank_accounts.delete_error") }
+        format.json { render json: @bank_account.errors, status: :unprocessable_entity }
+      end
     end
   end
 

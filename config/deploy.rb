@@ -96,7 +96,6 @@ namespace :deploy do
     end
 
     before "deploy:migrating", "deploy:rails_pulse:load_schema"
-    after "deploy:migrating", "deploy:rails_pulse:migrate_routes"
 end
 
 

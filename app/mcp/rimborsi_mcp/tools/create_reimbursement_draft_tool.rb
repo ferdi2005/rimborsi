@@ -8,9 +8,9 @@ module RimborsiMcp
           fund_id: { type: "integer", description: "ID of an active fund." },
           project: { type: "string", maxLength: 255, description: "Project or activity name (max 255 chars)." },
           role: { type: "string", enum: Reimboursement.roles.keys, description: "Requester role." },
-          role_other: { type: "string", description: "Required when role is 'event_co_organizer' or 'other'." },
+          role_other: { type: "string", maxLength: 255, description: "Required when role is 'event_co_organizer' or 'other'." },
           bank_account_id: { type: "integer", description: "Bank account ID owned by the user (defaults to default account)." },
-          initial_note: { type: "string", description: "Optional initial note attached to the draft." },
+          initial_note: { type: "string", maxLength: 5000, description: "Optional initial note attached to the draft." },
           idempotency_key: { type: "string", maxLength: 255, description: "Optional idempotency key to prevent duplicate drafts on network retries." }
         },
         required: []
@@ -22,6 +22,7 @@ module RimborsiMcp
           user = current_user(server_context)
 
           validate_role!(role)
+          validate_role_other!(role, role_other)
           fund = fund_id.present? ? resolve_active_fund!(fund_id) : nil
           bank_account =
             if bank_account_id.present?
@@ -30,7 +31,16 @@ module RimborsiMcp
               user.default_bank_account
             end
 
-          with_idempotency(user, idempotency_key) do
+          req_params = {
+            fund_id: fund&.id,
+            project: project,
+            role: role,
+            role_other: role_other,
+            bank_account_id: bank_account&.id,
+            initial_note: initial_note
+          }
+
+          with_idempotency(user, idempotency_key, request_params: req_params) do
             reimboursement = user.reimboursements.build(
               status: "draft",
               fund: fund,

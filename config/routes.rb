@@ -8,12 +8,11 @@ Rails.application.routes.draw do
   post "/mcp", to: "mcp#handle"
   get "/mcp", to: "mcp#method_not_allowed"
   delete "/mcp", to: "mcp#method_not_allowed"
-  resources :expenses do
+  resources :expenses, only: [] do
     member do
       get :download_invoice_pdf
     end
   end
-  resources :notes
   root to: "reimboursements#index"
   resources :reimboursements, path: "reimbursement" do
     resources :notes, only: [ :create, :destroy ]

@@ -7,6 +7,7 @@ class ApiTokensController < ApplicationController
 
   def index
     load_index_state
+    response.headers["Cache-Control"] = "no-store" if @created_token.present?
   end
 
   def create

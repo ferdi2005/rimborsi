@@ -3,14 +3,16 @@ require "securerandom"
 
 class ApiToken < ApplicationRecord
   TOKEN_PREFIX = "rmb_".freeze
-  ALL_SCOPES = %w[reimbursements:read reimbursements:write reimbursements:submit].freeze
+  ALL_SCOPES = %w[reimbursements:read reimbursements:write].freeze
+  MAX_ACTIVE_TOKENS_PER_USER = 10
 
   belongs_to :user
 
   validates :name, presence: true, length: { minimum: 2, maximum: 100 }
   validates :token_digest, presence: true, uniqueness: true
   validates :token_prefix, presence: true
-  validate :validate_scopes_subset
+  validate :validate_scopes_subset, if: -> { new_record? || will_save_change_to_scopes? }
+  validate :validate_active_tokens_limit, on: :create
 
   scope :active, -> { where(revoked_at: nil).where("expires_at IS NULL OR expires_at > ?", Time.current) }
 
@@ -94,5 +96,12 @@ class ApiToken < ApplicationRecord
     if invalid.any?
       errors.add(:scopes, :invalid_scopes, scopes: invalid.join(", "))
     end
+  end
+
+  def validate_active_tokens_limit
+    return unless user
+    return if user.api_tokens.active.count < MAX_ACTIVE_TOKENS_PER_USER
+
+    errors.add(:base, :max_active_tokens, limit: MAX_ACTIVE_TOKENS_PER_USER)
   end
 end

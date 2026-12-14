@@ -57,11 +57,14 @@ class VehiclesController < ApplicationController
 
   # DELETE /vehicles/1 or /vehicles/1.json
   def destroy
-    @vehicle.destroy!
-
     respond_to do |format|
-      format.html { redirect_to vehicles_path, status: :see_other, notice: t("controllers.vehicles.delete_success") }
-      format.json { head :no_content }
+      if @vehicle.destroy
+        format.html { redirect_to vehicles_path, status: :see_other, notice: t("controllers.vehicles.delete_success") }
+        format.json { head :no_content }
+      else
+        format.html { redirect_to vehicles_path, status: :see_other, alert: t("controllers.vehicles.delete_error") }
+        format.json { render json: @vehicle.errors, status: :unprocessable_entity }
+      end
     end
   end
 

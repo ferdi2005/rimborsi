@@ -31,6 +31,7 @@ class ApiTokensControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to api_tokens_url
     follow_redirect!
     assert_response :success
+    assert_match(/no-store/, response.headers["Cache-Control"].to_s)
     assert_select "code#created-api-token"
 
     created = @user.api_tokens.order(:id).last

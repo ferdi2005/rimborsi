@@ -22,7 +22,16 @@ module RimborsiMcp
       ].freeze
 
       MAX_ATTACHMENT_BYTES = 20.megabytes
+      MAX_DECIMAL_AMOUNT = Expense::MAX_AMOUNT
+      MAX_DECIMAL_RATE = Expense::MAX_CAR_RATE_PER_KM
+      MAX_DISTANCE_KM = Expense::MAX_DISTANCE_KM
       EDITABLE_REIMBURSEMENT_STATUSES = %w[draft created waiting].freeze
+      ROLES_REQUIRING_OTHER = %w[event_co_organizer other].freeze
+      DANGEROUS_DETECTED_TYPES = %w[
+        text/html application/javascript text/javascript application/zip
+        application/x-executable application/x-mach-binary application/x-elf
+        application/x-sh application/x-dosexec
+      ].freeze
 
       class McpToolError < StandardError
         attr_reader :details
@@ -76,6 +85,12 @@ module RimborsiMcp
           error_response("Record not found: #{e.model}")
         rescue ActiveSupport::MessageVerifier::InvalidSignature
           error_response("Invalid or expired signed blob ID")
+        rescue ActiveRecord::RangeError
+          error_response("Numeric value is out of range")
+        rescue ActiveRecord::ValueTooLong
+          error_response("One or more text values exceed the maximum allowed length")
+        rescue McpIdempotencyKey::ConflictError => e
+          error_response(e.message)
         end
 
         def reimbursement_url(reimboursement, server_context)
@@ -95,8 +110,16 @@ module RimborsiMcp
           raise McpToolError, "Reimbursement ##{reimboursement.id} cannot be edited in status '#{reimboursement.status}'"
         end
 
-        def resolve_unattached_blob!(signed_id, label:)
+        def ensure_blob_accessible_by_user!(blob, user)
+          owner_id = blob.metadata["uploaded_by_user_id"] || blob.metadata[:uploaded_by_user_id]
+          return if owner_id.blank? || owner_id.to_i == user.id
+
+          raise McpToolError, "You do not have access to this blob"
+        end
+
+        def resolve_unattached_blob!(signed_id, label:, user:)
           blob = ActiveStorage::Blob.find_signed!(signed_id)
+          ensure_blob_accessible_by_user!(blob, user)
 
           if ActiveStorage::Attachment.where(blob_id: blob.id).exists?
             raise McpToolError, "#{label} blob is already attached to another record"
@@ -106,11 +129,13 @@ module RimborsiMcp
             raise McpToolError, "#{label} file has not been uploaded to the direct upload URL yet"
           end
 
+          verify_blob_content_matches_declared_type!(blob)
           blob
         end
 
         def resolve_user_or_unattached_blob!(signed_id, user:)
           blob = ActiveStorage::Blob.find_signed!(signed_id)
+          ensure_blob_accessible_by_user!(blob, user)
           attachments = ActiveStorage::Attachment.where(blob_id: blob.id)
 
           if attachments.exists?
@@ -125,7 +150,40 @@ module RimborsiMcp
             raise McpToolError, "File has not been uploaded to the direct upload URL yet"
           end
 
+          verify_blob_content_matches_declared_type!(blob)
           blob
+        end
+
+        def verify_blob_content_matches_declared_type!(blob)
+          if blob.byte_size.to_i <= 0
+            raise McpToolError, "Uploaded file '#{blob.filename}' is empty"
+          end
+
+          range_end = [ blob.byte_size - 1, 4095 ].min
+          chunk = blob.service.download_chunk(blob.key, 0..range_end).to_s
+          detected = Marcel::MimeType.for(StringIO.new(chunk)).to_s.downcase
+          declared = blob.content_type.to_s.downcase
+
+          if detected.in?(DANGEROUS_DETECTED_TYPES)
+            raise McpToolError, "Uploaded file '#{blob.filename}' content (#{detected}) is not allowed"
+          end
+
+          valid =
+            if declared == "application/pdf"
+              detected == "application/pdf"
+            elsif declared.start_with?("image/")
+              detected.start_with?("image/") && ALLOWED_ATTACHMENT_TYPES.include?(detected)
+            elsif declared.in?(%w[application/xml text/xml])
+              (detected.in?(%w[application/xml text/xml text/plain]) || chunk.lstrip.start_with?("<")) && chunk.include?("<")
+            elsif declared.in?(%w[application/pkcs7-mime application/x-pkcs7-mime])
+              chunk.getbyte(0) == 0x30 || chunk.lstrip.start_with?("-----BEGIN") || chunk.include?("FatturaElettronica")
+            else
+              false
+            end
+
+          return if valid
+
+          raise McpToolError, "Uploaded file '#{blob.filename}' content (#{detected}) does not match declared content_type (#{declared})"
         end
 
         def serialize_reimbursement(reimboursement, server_context, include_expenses: false)
@@ -261,6 +319,26 @@ module RimborsiMcp
           raise McpToolError, "Invalid role '#{role}'. Allowed values: #{Reimboursement.roles.keys.join(', ')}"
         end
 
+        def validate_role_other!(role, role_other)
+          return if role_other.blank?
+          return if role.present? && role.to_s.in?(ROLES_REQUIRING_OTHER)
+
+          raise McpToolError, "role_other is only allowed when role is 'event_co_organizer' or 'other'"
+        end
+
+        def compute_car_amount(quota_capitale:, carburante:, pneumatici:, manutenzione:, distance:, return_trip:)
+          cost_per_km = quota_capitale.to_d + carburante.to_d + pneumatici.to_d + manutenzione.to_d
+          total_distance = distance.to_i * (return_trip ? 2 : 1)
+          ((cost_per_km * total_distance) / 2).round(2)
+        end
+
+        def ensure_requested_amount_within_amount!(amount:, requested_amount:)
+          return if amount.blank? || requested_amount.blank?
+          return if requested_amount.to_d <= amount.to_d
+
+          raise McpToolError, "requested_amount (€#{requested_amount}) cannot exceed expense amount (€#{amount})"
+        end
+
         def capture_new_notes(reimboursement)
           last_note_id = reimboursement.notes.maximum(:id) || 0
           result = yield
@@ -272,8 +350,13 @@ module RimborsiMcp
           reimboursement.notes.where("text LIKE ?", "Attenzione! Sono presenti dei file duplicati:%").order(:id).pluck(:text)
         end
 
-        def with_idempotency(user, idempotency_key)
-          result = McpIdempotencyKey.fetch_or_store(user: user, tool_name: name_value, key: idempotency_key) do
+        def with_idempotency(user, idempotency_key, request_params: nil)
+          result = McpIdempotencyKey.fetch_or_store(
+            user: user,
+            tool_name: name_value,
+            key: idempotency_key,
+            request_params: request_params
+          ) do
             yield
           end
 

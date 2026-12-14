@@ -1,11 +1,18 @@
 class BankAccount < ApplicationRecord
+  MAX_PER_USER = 10
+
   belongs_to :user
+  has_many :reimboursements, dependent: :restrict_with_error
 
   # Validazioni
   validates :iban, presence: true
   validates :owner, presence: true, length: { minimum: 2, maximum: 100 }
   validates :bank_name, presence: true, length: { minimum: 2, maximum: 100 }, allow_blank: true
   validates :bic_swift, length: { minimum: 8, maximum: 11 }, allow_blank: true, format: { with: /\A[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?\z/ }
+  validates :address, length: { maximum: 255 }, allow_blank: true
+  validates :cap, length: { maximum: 20 }, allow_blank: true
+  validates :town, length: { maximum: 100 }, allow_blank: true
+  validates :fiscal_code, length: { maximum: 32 }, allow_blank: true
 
   # Callback per normalizzare l'IBAN e BIC/SWIFT
   before_validation :normalize_iban_and_bic
@@ -15,6 +22,7 @@ class BankAccount < ApplicationRecord
 
   # Validazione custom per BIC/SWIFT obbligatorio per conti non italiani
   validate :validate_bic_swift_for_non_italian_accounts
+  validate :validate_user_limit, on: :create
 
   # Callback per gestire un solo conto predefinito per utente
   before_save :ensure_single_default_account
@@ -65,5 +73,12 @@ class BankAccount < ApplicationRecord
 
     # Rimuovi il flag predefinito da tutti gli altri conti bancari dell'utente
     user.bank_accounts.where.not(id: id).update_all(default: false)
+  end
+
+  def validate_user_limit
+    return unless user
+    return if user.bank_accounts.count < MAX_PER_USER
+
+    errors.add(:base, :max_per_user, limit: MAX_PER_USER)
   end
 end
