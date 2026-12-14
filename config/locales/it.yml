@@ -1124,7 +1124,9 @@ it:
     content_html: |-
       <p class="mb-2">Sono state introdotte le seguenti novità:</p>
       <ul class="mb-0 ps-3">
-        <li class="mb-2"><strong>Ricevuta bancaria / ricevuta tasso di cambio:</strong> è possibile allegare la ricevuta bancaria per ciascuna spesa (per esempio se la spesa è stata sostenuta in valuta estera o per chi è Dipendente / collaboratore).</li>
+        <li class="mb-2"><strong>Integrazione MCP e token API:</strong> dalla sezione <em>Token API</em> è possibile generare token personali per collegare un assistente AI all'endpoint remoto MCP (<code>/mcp</code>) e preparare bozze di rimborso, caricare allegati, inserire spese (anche chilometriche), registrare conti bancari o veicoli e rispondere alle note. L'invio definitivo resta sempre sul portale web.</li>
+        <li class="mb-2"><strong>Fatture elettroniche:</strong> ripristinata la gestione delle fatture elettroniche in formato XML e P7M, con generazione del relativo PDF leggibile.</li>
+        <li class="mb-2"><strong>Spese e rimborsi auto:</strong> migliorata la visibilità dei campi di compilazione e la visualizzazione delle spese e dei rimborsi chilometrici.</li>
       </ul>
   api_tokens:
     scopes:

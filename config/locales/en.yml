@@ -1124,7 +1124,9 @@ en:
     content_html: |-
       <p class="mb-2">The following new features have been introduced:</p>
       <ul class="mb-0 ps-3">
-        <li class="mb-2"><strong>Bank receipt / exchange rate receipt:</strong> you can attach, other than the main receipt, a bank receipt for each expense (e.g. if the expense was paid in a foreign currency or for employee / collaborator roles).</li>
+        <li class="mb-2"><strong>MCP integration and API tokens:</strong> from the <em>API tokens</em> section you can generate personal tokens to connect an AI assistant to the remote MCP endpoint (<code>/mcp</code>) to prepare reimbursement drafts, upload receipts, add standard or mileage expenses, register bank accounts or vehicles, and reply to notes. Final submission always remains on the web portal.</li>
+        <li class="mb-2"><strong>Electronic invoices:</strong> restored handling of XML and P7M electronic invoices, including automatic generation of a readable PDF.</li>
+        <li class="mb-2"><strong>Expenses and mileage reimbursements:</strong> improved field visibility during editing and display of expenses and mileage reimbursements.</li>
       </ul>
   api_tokens:
     scopes:
