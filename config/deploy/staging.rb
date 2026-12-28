@@ -8,7 +8,7 @@ set :ssh_options,     { forward_agent: true, user: fetch(:user) }
 set :sidekiq_user, fetch(:user)
 set :puma_user, fetch(:user)
 
-set :rvm_ruby_version, "3.2.2"
+set :rvm_ruby_version, "3.3.14"
 
 
 # server-based syntax
